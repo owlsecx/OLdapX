@@ -1,0 +1,14 @@
+#!/usr/bin/env xdg-open
+
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=OLdapX
+GenericName=Offline LDAP / Directory Config Auditor
+Comment=Offline LDAP / directory service configuration & anonymous-bind auditor — OpenLDAP, 389-ds/FreeIPA, ApacheDS, ldap.conf/nslcd/pam_ldap/sssd, LDIF hashes, ACL & TLS
+Exec=OLdapX
+Icon=/usr/share/icons/Owl.png
+Terminal=true
+Categories=ORecon;
+Keywords=OLdapX;owlsec;security;ldap;openldap;slapd;389ds;freeipa;sssd;audit;
+StartupNotify=true

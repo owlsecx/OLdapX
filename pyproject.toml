@@ -1,0 +1,31 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "oldapx"
+version = "1.0.0"
+description = "Offline LDAP / directory-service configuration auditor — OpenLDAP, 389-ds/FreeIPA, ApacheDS & client stack (ldap.conf/nslcd/pam_ldap/sssd); anon-bind, TLS, rootpw, ACL/ACI, limits, syncrepl & LDIF hashes with CWE/ATT&CK and SARIF"
+readme = "README.md"
+requires-python = ">=3.8"
+license = { text = "GPL-3.0" }
+authors = [{ name = "khaled.s.haddad" }]
+keywords = ["ldap", "openldap", "slapd", "389-ds", "freeipa", "sssd", "ldif", "audit", "owlsec"]
+classifiers = [
+    "Environment :: Console",
+    "Intended Audience :: Information Technology",
+    "License :: OSI Approved :: GNU General Public License v3 (GPLv3)",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3",
+    "Topic :: Security",
+    "Topic :: System :: Systems Administration :: Authentication/Directory :: LDAP",
+]
+
+[project.urls]
+Homepage = "https://owlsec.org"
+
+[project.scripts]
+OLdapX = "oldapx.entry_point:main"
+
+[tool.setuptools]
+packages = ["oldapx"]
