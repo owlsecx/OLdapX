@@ -8,7 +8,7 @@ version = "1.0"
 description = "Offline LDAP / directory-service configuration auditor — OpenLDAP, 389-ds/FreeIPA, ApacheDS & client stack (ldap.conf/nslcd/pam_ldap/sssd); anon-bind, TLS, rootpw, ACL/ACI, limits, syncrepl & LDIF hashes with CWE/ATT&CK and SARIF"
 readme = "README.md"
 requires-python = ">=3.8"
-license = { text = "GPL-3.0" }
+license = { text = "GPL-3.0-only" }
 authors = [{ name = "khaled.s.haddad" }]
 keywords = ["ldap", "openldap", "slapd", "389-ds", "freeipa", "sssd", "ldif", "audit", "owlsec"]
 classifiers = [
