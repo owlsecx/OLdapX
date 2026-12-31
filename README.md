@@ -4,17 +4,17 @@
 OpenLDAP · 389-ds / FreeIPA · ApacheDS · ldap.conf / nslcd / pam_ldap / sssd · LDIF hashes</p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Platform-Linux-0a0a0a?style=flat-square&labelColor=b30000" alt="Platform Linux"/>
-  <img src="https://img.shields.io/badge/Category-ORecon-0a0a0a?style=flat-square&labelColor=b30000" alt="Category ORecon"/>
-  <img src="https://img.shields.io/badge/License-GPL--3.0--only-0a0a0a?style=flat-square&labelColor=b30000" alt="License GPL-3.0-only"/>
-  <img src="https://img.shields.io/badge/Python-3.8%2B-0a0a0a?style=flat-square&labelColor=b30000" alt="Python 3.8+"/>
-  <img src="https://img.shields.io/badge/Deps-stdlib%20only-0a0a0a?style=flat-square&labelColor=b30000" alt="Deps stdlib only"/>
-  <img src="https://img.shields.io/badge/OwlSec-Toolkit-0a0a0a?style=flat-square&labelColor=b30000" alt="OwlSec Toolkit"/>
-  <img src="https://img.shields.io/badge/Version-1.0-0a0a0a?style=flat-square&labelColor=b30000" alt="Version 1.0"/>
+  <img src="https://img.shields.io/badge/Platform-Linux-0a0a0a?style=flat-square&labelColor=b30000"/>
+  <img src="https://img.shields.io/badge/Category-ORecon-0a0a0a?style=flat-square&labelColor=b30000"/>
+  <img src="https://img.shields.io/badge/License-GPL--3.0--only-0a0a0a?style=flat-square&labelColor=b30000"/>
+  <img src="https://img.shields.io/badge/Python-3.8%2B-0a0a0a?style=flat-square&labelColor=b30000"/>
+  <img src="https://img.shields.io/badge/Deps-stdlib%20only-0a0a0a?style=flat-square&labelColor=b30000"/>
+  <img src="https://img.shields.io/badge/OwlSec-Toolkit-0a0a0a?style=flat-square&labelColor=b30000"/>
+  <img src="https://img.shields.io/badge/Version-2.0.0-0a0a0a?style=flat-square&labelColor=b30000"/>
 </p>
 
 <p align="center">
-  <a href="https://github.com/owlsecx/OLdapX/releases/tag/v1.0"><b>⬇️ Download v1.0</b></a> ·
+  <a href="https://github.com/owlsecx/OLdapX/releases/tag/v2.0.0"><b>⬇️ Download v2.0.0</b></a> ·
   <a href="https://owlsec.org"><b>owlsec.org</b></a>
 </p>
 
@@ -35,7 +35,7 @@ assesses it against a catalogue of hardening rules. It parses OpenLDAP
 ApacheDS LDIF, and the client stack (`ldap.conf`, `nslcd.conf`, `pam_ldap.conf`,
 `sssd.conf`) — following include chains — plus LDIF exports. Each finding maps
 to a CWE and a MITRE ATT&CK technique, is scored and rolled up into an A–F
-grade, and can be exported as TXT / Markdown / JSON / CSV / SARIF 2.1.0. It is
+grade, and can be exported as HTML / TXT / Markdown / JSON / CSV / SARIF 2.1.0. It is
 strictly offline unless you explicitly request a consented live probe.
 
 ---
@@ -67,7 +67,9 @@ live directory unless I say so.
 - **Scoring** — CWE + MITRE ATT&CK mapping, severity, A–F grade, remediation
 - **Discovery** — audit an extracted filesystem root, individual files, or a
   read-only scan of the local host
-- **Exports** — TXT / Markdown / JSON / CSV / **SARIF 2.1.0**, `--fail-on` CI gate
+- **Accepted findings** — a JSON list with reason and end date keeps known exceptions out of the score
+- **Comparison** — what is new and what was resolved since an earlier report
+- **Exports** — self-contained **HTML**, TXT / Markdown / JSON / CSV / **SARIF 2.1.0**, `--fail-on` CI gate
 - **Optional live probe** — consented anonymous-bind + RootDSE check (hand-rolled
   BER/LDAP, short timeout), gated behind `--i-am-authorized`
 - **Self-test** (`--demo`) — weak vs hardened fixtures verify detection
@@ -86,7 +88,7 @@ live directory unless I say so.
 ## 📥 Install / Download
 
 **Prebuilt Linux x86-64 binary** — download `OLdapX` from the
-[v1.0 release](https://github.com/owlsecx/OLdapX/releases/tag/v1.0):
+[v2.0.0 release](https://github.com/owlsecx/OLdapX/releases/tag/v2.0.0):
 
 ```bash
 chmod +x OLdapX
@@ -116,10 +118,25 @@ OLdapX --ldif export.ldif --min-severity high  # exposed password hashes
 OLdapX --ldap-conf /etc/nslcd.conf             # client configuration
 OLdapX --scan --sarif out.sarif --fail-on high # CI gate on the local host
 OLdapX --probe ldap.lab --i-am-authorized      # consented live anon-bind check
+OLdapX --root ./rootfs -o report.html          # the file name decides the format
+OLdapX --root ./rootfs --accept accepted.json  # known exceptions, see below
+OLdapX --root ./rootfs --baseline old.json     # new and resolved findings
+OLdapX --compare old.json new.json -o diff.html
 OLdapX --list-rules | --demo | --version
 ```
 
 `--help` lists every option.
+
+### Accepted findings
+
+```json
+[
+  {"rule": "LDX-043", "where": "*/slapd.conf", "reason": "clients keep pools open", "expires": "2027-06-30"}
+]
+```
+
+`where` is compared with the file, `file:line` and the context of a finding and may use
+`*` and `?`; `expires` is optional. Accepted findings leave the score but stay listed.
 
 ---
 
@@ -136,6 +153,7 @@ OLdapX.desktop
 oldapx/
 oldapx/__init__.py
 oldapx/__main__.py
+oldapx/accept.py
 oldapx/acl_engine.py
 oldapx/analyze_389.py
 oldapx/analyze_apacheds.py
@@ -147,14 +165,17 @@ oldapx/banner.py
 oldapx/cli_non_interactive_mode.py
 oldapx/client_parser.py
 oldapx/colour_design_system.py
+oldapx/compare.py
 oldapx/config.py
 oldapx/discovery.py
 oldapx/ds_models.py
 oldapx/entry_point.py
 oldapx/file_helpers.py
 oldapx/finding_model.py
+oldapx/htmlkit.py
 oldapx/identity_constants.py
 oldapx/interactive_modules.py
+oldapx/interrupt.py
 oldapx/ldap_probe.py
 oldapx/ldif_parser.py
 oldapx/main_menu.py

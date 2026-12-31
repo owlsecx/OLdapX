@@ -5,8 +5,8 @@ import time
 
 from .identity_constants import __website__
 from .banner import banner
-from .colour_design_system import C, clear, color, no_color, pause, terminal_width
-from .interactive_modules import module_about, module_acl, module_client, module_demo, module_export, module_hash, module_ldif, module_probe, module_rules, module_server, module_settings, module_system, module_tree
+from .colour_design_system import C, clear, color, pause, terminal_width
+from .interactive_modules import module_about, module_acl, module_client, module_compare, module_demo, module_export, module_hash, module_ldif, module_probe, module_rules, module_server, module_settings, module_system, module_tree
 from .ui_primitives import err, warn
 
 # ═══════════════════════════════════════════════════════════════
@@ -25,7 +25,8 @@ _MENU_ITEMS = [
     ("8",  C.MAGENTA, "Rule Catalog",        "all rules with CWE / ATT&CK mapping"),
     ("9",  C.MAGENTA, "Live Probe",          "consented anon-bind + RootDSE check"),
     ("10", C.MAGENTA, "Self-Test",           "weak vs hardened demo verification"),
-    ("11", C.BLUE,    "Export Last Report",  "TXT / MD / JSON / CSV / SARIF"),
+    ("11", C.BLUE,    "Export Last Report",  "HTML / TXT / MD / JSON / CSV / SARIF"),
+    ("12", C.BLUE,    "Compare Reports",     "what is new, what was resolved"),
     ("S",  C.YELLOW,  "Settings",            "severity filter, masking, save dir ..."),
     ("A",  C.YELLOW,  "About",               "version & coverage"),
     ("X",  C.RED,     "Exit",                ""),
@@ -43,6 +44,7 @@ _DISPATCH = {
     "9":  module_probe,
     "10": module_demo,
     "11": module_export,
+    "12": module_compare,
     "S":  module_settings,
     "A":  module_about,
 }
@@ -52,7 +54,7 @@ def main_menu() -> None:
         clear(); banner()
         for key, clr, label, desc in _MENU_ITEMS:
             desc_s = color(f"─ {desc}", C.DIM) if desc else ""
-            print(f"  {color('['+key+']', clr):<{14 if no_color() else 23}}{color(f'{label:<20}', C.WHITE)} {desc_s}")
+            print(f"  {color(('['+key+']').ljust(6), clr)}{color(f'{label:<20}', C.WHITE)} {desc_s}")
         print()
         print(color("─" * min(terminal_width(), 70), C.CYAN))
         choice = input(color("[»] Select option: ", C.YELLOW)).strip().upper()

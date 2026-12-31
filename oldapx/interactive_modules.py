@@ -4,9 +4,11 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from .identity_constants import __author__, __edition__, __license__, __version__, __website__
+from .accept import apply_accepted, load_accepted
 from .acl_engine import analyze_acls, parse_acl
 from .audit_engine import _target, build_report, dedupe, filter_report, run_audit
 from .colour_design_system import C, color
+from .compare import compare_reports, diff_to_html, load_report, render_diff
 from .config import CONFIG, _CONFIG_FILE, _DEFAULT_CONFIG, save_config
 from .file_helpers import mask, short
 from .finding_model import SEVERITIES, norm_sev, sev_label
@@ -38,6 +40,11 @@ def _ask_path(prompt: str, must_exist: bool = True) -> Optional[Path]:
     return p
 
 def _show(rep: Dict[str, Any], categories: Optional[List[str]] = None) -> None:
+    if CONFIG.get("accept_file"):
+        try:
+            rep = apply_accepted(rep, load_accepted(CONFIG["accept_file"]))
+        except (OSError, ValueError) as e:
+            err("Accepted list not used: " + str(e))
     r = filter_report(rep, CONFIG.get("min_severity", "info"))
     _LAST["report"] = r
     if categories:
@@ -196,6 +203,22 @@ def module_export() -> None:
     print_header("Export Last Report")
     info(str(len(rep["findings"])) + " findings, score " + str(rep["score"]) + " grade " + rep["grade"])
     offer_export(rep)
+
+def module_compare() -> None:
+    print_header("Compare Two Reports")
+    hint("Both files are JSON reports saved by OLdapX.")
+    a = _ask_path("Older report")
+    b = _ask_path("Newer report") if a else None
+    if not a or not b:
+        return
+    try:
+        diff = compare_reports(load_report(str(a)), load_report(str(b)))
+    except (OSError, ValueError) as e:
+        err(str(e)); return
+    render_diff(diff)
+    print()
+    if confirm("Save as HTML?", False):
+        offer_save(diff_to_html(diff), "oldapx-comparison.html", ask_first=False)
 
 def module_settings() -> None:
     while True:

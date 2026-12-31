@@ -31,7 +31,7 @@ def olc_key(attr: str) -> str:
 
 def new_server(kind: str, label: str) -> Dict[str, Any]:
     return {"kind": kind, "label": label, "files": [], "global": [],
-            "databases": [], "entries": [], "secret_files": []}
+            "databases": [], "entries": [], "secret_files": [], "notes": []}
 
 def directive(key: str, value: str, file: str, line: int) -> Dict[str, Any]:
     return {"key": key.lower(), "value": value, "file": file, "line": line}
@@ -77,10 +77,17 @@ def parse_slapd_conf(text: str, file: str, srv: Optional[Dict[str, Any]] = None,
         seen = set()
     srv["files"].append(file)
     logical: List[Tuple[str, int]] = []
+    comment = False
     for n, raw in enumerate(text.splitlines(), 1):
         line = raw.rstrip("\r")
-        if not line.strip() or line.lstrip().startswith("#"):
+        if not line.strip():
             continue
+        if line.startswith("#"):
+            comment = True
+            continue
+        if line[:1] in (" ", "\t") and comment or line.lstrip().startswith("#"):
+            continue            # a comment may be continued on indented lines, too
+        comment = False
         if line[:1] in (" ", "\t") and logical:
             logical[-1] = (logical[-1][0] + " " + line.strip(), logical[-1][1])
         else:
@@ -113,7 +120,9 @@ def parse_slapd_conf(text: str, file: str, srv: Optional[Dict[str, Any]] = None,
                 continue
             seen.add(key_s)
             t = read_text(p)
-            if t is not None:
+            if t is None:
+                srv["notes"].append(f"include not read, its rules are missing here: {p} (from {file}:{n})")
+            else:
                 before = len(srv["databases"])
                 parse_slapd_conf(t, str(p), srv, root, seen, depth + 1)
                 if len(srv["databases"]) > before:
@@ -197,13 +206,16 @@ def parse_slapd_d(dirpath: Path) -> Optional[Dict[str, Any]]:
     if not files:
         return None
     entries: List[Dict[str, Any]] = []
+    unread: List[str] = []
     for p in files[:2000]:
         t = read_text(p)
         if t is None:
+            unread.append(f"not read, its rules are missing here: {p}")
             continue
         entries.extend(parse_ldif(t, str(p)))
     if not entries:
         return None
     srv = cnconfig_from_entries(entries, "OpenLDAP slapd.d (" + str(dirpath) + ")")
     srv["secret_files"] = [str(p) for p in files]
+    srv["notes"] = unread
     return srv

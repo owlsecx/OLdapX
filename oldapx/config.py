@@ -25,6 +25,7 @@ _DEFAULT_CONFIG: Dict[str, Any] = {
     "probe_port":     389,
     "save_dir":       str(_APP_DIR),
     "clipboard":      True,
+    "accept_file":    "",
 }
 
 def load_config() -> Dict[str, Any]:

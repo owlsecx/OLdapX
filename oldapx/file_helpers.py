@@ -46,7 +46,7 @@ def group_or_world_readable(path: Path) -> bool:
 
 def mask(value: str, keep: int = 2) -> str:
     """Mask a secret for display unless masking is disabled."""
-    v = str(value)
+    v = re.sub(r"[\x00-\x1f\x7f-\x9f]", "?", str(value))
     if not CONFIG.get("mask_secrets", True):
         return v
     if len(v) <= keep:
@@ -54,5 +54,5 @@ def mask(value: str, keep: int = 2) -> str:
     return v[:keep] + "*" * min(12, max(3, len(v) - keep))
 
 def short(s: str, n: int = 120) -> str:
-    s = re.sub(r"\s+", " ", str(s)).strip()
+    s = re.sub(r"[\x00-\x1f\x7f-\x9f]", "?", re.sub(r"\s+", " ", str(s))).strip()
     return s if len(s) <= n else s[:n - 1] + "…"

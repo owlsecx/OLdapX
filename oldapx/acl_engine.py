@@ -117,15 +117,15 @@ def parse_acl(text: str) -> Dict[str, Any]:
             lv = _priv_level(t)
             if level is None and lv is not None and who_parts:
                 level = lv
-            elif level is not None and t.lower() in _CONTROLS:
+            elif who_parts and t.lower() in _CONTROLS:
                 control = t.lower()
-            elif level is None:
+            elif level is None and not control:
                 who_parts.append(t)
             i += 1
         if not who_parts:
             continue
         if level is None:
-            level = 5        # OpenLDAP default access when omitted is 'read'
+            level = 0        # OpenLDAP grants nothing when the access is left out
         who = who_parts[0]
         rule["clauses"].append({
             "who": " ".join(who_parts), "who_class": classify_who(who),
@@ -162,6 +162,10 @@ def _effective_clauses(rule: Dict[str, Any]) -> List[Dict[str, Any]]:
             break
     return out
 
+# The root DSE and the schema are meant to be read by everybody
+_PUBLIC_ENTRY_RE = re.compile(r'^dn(\.(base|exact|baseobject))?=(cn=subschema)?$', re.I)
+
+
 def analyze_acls(acls: List[Dict[str, Any]], ctx: str, out: List[Dict[str, Any]],
                  dbtype: str = "") -> None:
     """Evaluate an ordered list of access directives for one database."""
@@ -173,6 +177,11 @@ def analyze_acls(acls: List[Dict[str, Any]], ctx: str, out: List[Dict[str, Any]]
         broad_dn = rule["dn"] in ("*", "") or rule["dn"].lower().startswith(("dn.subtree", "dn.children",
                                                                               "dn.regex"))
         sens = acl_targets_sensitive(rule, protected)
+        if dbtype == "monitor" or _PUBLIC_ENTRY_RE.match(rule["dn"]):
+            sens = []           # these entries hold no passwords
+        # 'by * break' hands the decision to the next rules, so nothing is protected yet
+        passes_on = any(c["who_class"] == "everyone" and c["control"] == "break"
+                        for c in _effective_clauses(rule))
         catch_all = rule["attrs"] is None and rule["dn"] == "*" and not rule["filter"]
         for c in _effective_clauses(rule):
             wc = c["who_class"]; lv = c["level"]
@@ -202,12 +211,12 @@ def analyze_acls(acls: List[Dict[str, Any]], ctx: str, out: List[Dict[str, Any]]
                     out.append(finding("LDX-034", d["file"], d["line"], ev, context=ctx))
             if re.search(r'dn(\.regex)?="?\.\*"?$', c["who"], re.I) and wc != "everyone":
                 out.append(finding("LDX-035", d["file"], d["line"], ev, context=ctx))
-        if rule["attrs"] is not None and broad_dn and not rule["filter"]:
+        if rule["attrs"] is not None and broad_dn and not rule["filter"] and not passes_on:
             for a in rule["attrs"]:
                 a2 = a.lstrip("!@")
                 if a2 in SENSITIVE_ATTRS:
                     protected.add(a2)
-        if catch_all:
+        if catch_all and not passes_on:
             protected |= SENSITIVE_ATTRS
         if rule["dn"].lower().startswith("dn.regex") and rule["dn"].lower().rstrip('"').endswith(".*"):
             out.append(finding("LDX-035", d["file"], d["line"], short(rule["raw"], 160), context=ctx,

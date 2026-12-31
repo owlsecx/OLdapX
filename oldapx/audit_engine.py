@@ -69,6 +69,7 @@ def audit_slapd_conf(p: Path, root: Optional[Path], targets: List[Dict[str, Any]
     if t is None:
         errors.append("unreadable or too large: " + str(p)); return []
     srv = parse_slapd_conf(t, str(p), root=root)
+    errors.extend(srv["notes"])
     targets.append(_target("openldap-slapdconf", "OpenLDAP slapd.conf (" + str(p) + ")", srv["files"]))
     return analyze_openldap(srv, root)
 
@@ -76,7 +77,8 @@ def audit_slapd_d(p: Path, root: Optional[Path], targets: List[Dict[str, Any]],
                   errors: List[str]) -> List[Dict[str, Any]]:
     srv = parse_slapd_d(p)
     if srv is None:
-        errors.append("no cn=config LDIF under " + str(p)); return []
+        errors.append("no readable cn=config LDIF under " + str(p)); return []
+    errors.extend(srv["notes"])
     targets.append(_target("openldap-slapdd", srv["label"], srv["files"]))
     return analyze_openldap(srv, root)
 
@@ -182,13 +184,17 @@ def compute_score(findings: List[Dict[str, Any]]) -> Tuple[int, str]:
         g = "D"
     return score, g
 
+def count_findings(findings: List[Dict[str, Any]]) -> Dict[str, int]:
+    counts = {s: 0 for s in SEVERITIES}
+    for f in findings:
+        counts[f["severity"]] = counts.get(f["severity"], 0) + 1
+    return counts
+
 def build_report(findings: List[Dict[str, Any]], targets: List[Dict[str, Any]],
                  errors: List[str], source: str = "", elapsed: float = 0.0) -> Dict[str, Any]:
     ff = dedupe(findings)
     score, grade = compute_score(ff)
-    counts = {s: 0 for s in SEVERITIES}
-    for f in ff:
-        counts[f["severity"]] = counts.get(f["severity"], 0) + 1
+    counts = count_findings(ff)
     return {
         "tool": "OLdapX", "version": __version__, "author": __author__, "website": __website__,
         "generated": stamp(utc=True) + " UTC", "source": source, "elapsed": round(elapsed, 3),
@@ -230,4 +236,6 @@ def run_audit(root: Optional[str] = None, slapd: Optional[List[str]] = None,
     for f in extra or []:
         src.append(f)
         out.extend(audit_path_auto(Path(f).expanduser(), rp, targets, errors))
-    return build_report(out, targets, errors, "; ".join(src), time.time() - t0)
+    rep = build_report(out, targets, errors, "; ".join(src), time.time() - t0)
+    rep["root"] = str(rp) if rp is not None else ""
+    return rep

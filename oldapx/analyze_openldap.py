@@ -252,10 +252,10 @@ def analyze_openldap(srv: Dict[str, Any], root: Optional[Path] = None) -> List[D
 
     # ── hardening ──
     ll = dget(front, "loglevel")
-    if not ll or all(d["value"].strip().lower() in ("0", "none", "") for d in ll):
-        a = ll[0] if ll else None
-        out.append(finding("LDX-060", a["file"] if a else f0, a["line"] if a else 0,
-                           "loglevel " + (a["value"] if a else "unset"), context=ctx_g))
+    if ll and all(d["value"].strip().lower() in ("0", "none", "") for d in ll):
+        # unset is fine: slapd then logs at level "stats"
+        out.append(finding("LDX-060", ll[0]["file"], ll[0]["line"],
+                           "loglevel " + ll[0]["value"], context=ctx_g))
     for d in dget(front, "sasl-secprops"):
         v = d["value"].lower()
         if v.strip() == "none" or re.search(r"minssf=0\b", v) or "noplain" not in v:

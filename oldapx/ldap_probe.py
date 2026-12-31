@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import socket
+import ssl
 import time
 from typing import Any, Dict, List, Tuple
 
@@ -123,6 +124,11 @@ def probe(host: str, port: int = 389, timeout: float = 3.0) -> Dict[str, Any]:
     deadline = time.time() + max(1.0, timeout * 3)
     try:
         sock = socket.create_connection((host, port), timeout=timeout)
+        if port == 636:                 # ldaps; the certificate itself is not judged here
+            context = ssl.create_default_context()
+            context.check_hostname = False
+            context.verify_mode = ssl.CERT_NONE
+            sock = context.wrap_socket(sock, server_hostname=host)
     except OSError as e:
         res["error"] = "connect failed: " + str(e); return res
     res["connected"] = True

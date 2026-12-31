@@ -7,14 +7,16 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from .identity_constants import __edition__, __version__, __website__
+from .accept import apply_accepted, load_accepted
 from .audit_engine import _target, build_report, filter_report, run_audit
 from .colour_design_system import no_color, set_no_color
+from .compare import DIFF_FORMATS, compare_reports, load_report, render_diff
 from .config import CONFIG
 from .finding_model import SEVERITIES, _SEV_RANK, sev_rank
 from .interactive_modules import render_probe
 from .ldap_probe import probe
 from .render_terminal import render_report
-from .report_exporters import EXPORTERS, report_to_txt
+from .report_exporters import EXPORTERS
 from .rule_catalog import RULES
 from .rule_listing import render_rules, rules_text
 from .self_test import run_demo
@@ -33,9 +35,14 @@ _EPILOG = """examples:
   OLdapX --ldap-conf /etc/nslcd.conf             client configuration
   OLdapX --scan --sarif out.sarif --fail-on high CI gate on the local host
   OLdapX --probe ldap.lab --i-am-authorized      consented live anon-bind check
+  OLdapX --root ./rootfs --accept accepted.json  leave known exceptions out of the score
+  OLdapX --root ./rootfs --baseline old.json     what is new, what was resolved
+  OLdapX --compare old.json new.json -o diff.html
   OLdapX --list-rules | --demo | --version
 
-exit codes: 0 ok, 1 error, 2 --fail-on threshold met, 3 --demo detection missed
+accepted.json: [{"rule": "LDX-043", "where": "*/slapd.conf", "reason": "...", "expires": "2027-06-30"}]
+
+exit codes: 0 ok, 1 error or a file that could not be read, 2 --fail-on threshold met, 3 --demo detection missed
 """
 
 def _emit(text: str, out: Optional[str]) -> int:
@@ -52,6 +59,25 @@ def _emit(text: str, out: Optional[str]) -> int:
         print(text)
     return 0
 
+def _format_of(path: Optional[str], known: Dict[str, Any]) -> str:
+    """The format a file name asks for."""
+    ext = Path(path or "").suffix.lower()[1:]
+    return ext if ext in known else "txt"
+
+def _finish_diff(diff: Dict[str, Any], args: argparse.Namespace) -> int:
+    fmt = args.format or (_format_of(args.output, DIFF_FORMATS) if args.output else "")
+    if fmt == "sarif":
+        print("[ERROR] a comparison has no SARIF format", file=sys.stderr)
+        return 1
+    rc = _emit(DIFF_FORMATS[fmt](diff), args.output) if fmt else 0
+    if not fmt:
+        render_diff(diff)
+    limit = (args.fail_on or "none").lower()
+    if limit != "none" and any(sev_rank(f["severity"]) >= sev_rank(limit) for f in diff["added"]):
+        print("[FAIL] new finding(s) at or above '" + limit + "'", file=sys.stderr)
+        return 2
+    return rc
+
 def cli_main(argv: Optional[List[str]] = None) -> int:
     parser = argparse.ArgumentParser(
         prog="OLdapX", epilog=_EPILOG, formatter_class=argparse.RawDescriptionHelpFormatter,
@@ -67,14 +93,20 @@ def cli_main(argv: Optional[List[str]] = None) -> int:
     parser.add_argument("--min-severity", metavar="SEV", choices=SEVERITIES,
                         help="hide findings below SEV (" + "|".join(SEVERITIES) + ")")
     parser.add_argument("--fail-on", metavar="SEV", choices=SEVERITIES + ["none"],
-                        help="exit 2 if any finding >= SEV")
+                        help="exit 2 if any finding >= SEV (with --baseline/--compare: any new one)")
     parser.add_argument("--format", choices=list(EXPORTERS), help="stdout / -o format (default: terminal)")
-    parser.add_argument("-o", "--output", help="write report (--format) to file")
+    parser.add_argument("-o", "--output", help="write the report to a file; without --format its name decides")
     parser.add_argument("--txt", metavar="FILE", help="export TXT report")
     parser.add_argument("--md", metavar="FILE", help="export Markdown report")
     parser.add_argument("--json", metavar="FILE", help="export JSON report")
     parser.add_argument("--csv", metavar="FILE", help="export CSV report")
     parser.add_argument("--sarif", metavar="FILE", help="export SARIF 2.1.0 report")
+    parser.add_argument("--html", metavar="FILE", help="export a self-contained HTML report")
+    parser.add_argument("--accept", metavar="FILE",
+                        help="JSON list of accepted findings (rule, where, reason, expires)")
+    parser.add_argument("--baseline", metavar="OLD.json", help="compare this audit with an earlier JSON report")
+    parser.add_argument("--compare", nargs=2, metavar=("OLD.json", "NEW.json"),
+                        help="compare two JSON reports and exit")
     parser.add_argument("--list-rules", action="store_true", help="print the rule catalog")
     parser.add_argument("--demo", action="store_true", help="run the built-in self-test")
     parser.add_argument("--probe", metavar="HOST", help="LIVE anonymous-bind/RootDSE probe (needs consent flag)")
@@ -103,6 +135,16 @@ def cli_main(argv: Optional[List[str]] = None) -> int:
     if args.demo:
         return run_demo(verbose=not args.quiet)
 
+    try:
+        accept_file = args.accept or CONFIG.get("accept_file", "")
+        accepted = load_accepted(accept_file) if accept_file else []
+        baseline = load_report(args.baseline) if args.baseline else None
+        if args.compare:
+            return _finish_diff(compare_reports(*(load_report(x) for x in args.compare)), args)
+    except (OSError, ValueError) as e:
+        print("[ERROR] " + str(e), file=sys.stderr)
+        return 1
+
     findings_extra: List[Dict[str, Any]] = []
     probe_target: List[Dict[str, Any]] = []
     if args.probe:
@@ -118,7 +160,7 @@ def cli_main(argv: Optional[List[str]] = None) -> int:
         if res["error"] and not res["connected"]:
             print("[ERROR] probe: " + res["error"], file=sys.stderr)
             return 1
-        if not (args.format or args.output or args.json or args.sarif):
+        if not (args.format or args.output or args.json or args.sarif or args.html):
             render_probe(res)
         findings_extra.extend(res["findings"])
         probe_target.append(_target("probe", args.probe + ":" + str(port), []))
@@ -133,18 +175,27 @@ def cli_main(argv: Optional[List[str]] = None) -> int:
         rep = build_report(rep["findings"] + findings_extra, rep["targets"] + probe_target,
                            rep["errors"], rep["source"] + ("; probe=" + args.probe if args.probe else ""),
                            rep["elapsed"])
+    if accepted:
+        rep = apply_accepted(rep, accepted)
+    for e in rep["errors"]:
+        print("[!] " + e, file=sys.stderr)
+    if not rep["targets"]:
+        print("[ERROR] nothing was audited", file=sys.stderr)
+        return 1
+    if baseline:
+        return _finish_diff(compare_reports(baseline, rep), args)
     min_sev = args.min_severity or CONFIG.get("min_severity", "info")
     view = filter_report(rep, min_sev)
-    rc = 0
-    for opt, fmt in (("txt", "txt"), ("md", "md"), ("json", "json"), ("csv", "csv"), ("sarif", "sarif")):
+    rc = 1 if any(e.startswith(("not found", "unreadable", "no readable", "no LDIF")) for e in rep["errors"]) else 0
+    for opt, fmt in (("txt", "txt"), ("md", "md"), ("json", "json"), ("csv", "csv"), ("sarif", "sarif"), ("html", "html")):
         dest = getattr(args, opt)
         if dest:
             rc = max(rc, _emit(EXPORTERS[fmt][0](view), dest))
     if args.format:
         rc = max(rc, _emit(EXPORTERS[args.format][0](view), args.output))
     elif args.output:
-        rc = max(rc, _emit(report_to_txt(view), args.output))
-    elif not (args.txt or args.md or args.json or args.csv or args.sarif):
+        rc = max(rc, _emit(EXPORTERS[_format_of(args.output, EXPORTERS)][0](view), args.output))
+    elif not (args.txt or args.md or args.json or args.csv or args.sarif or args.html):
         render_report(view, verbose=not args.quiet)
     else:
         print("[*] " + str(len(view["findings"])) + " finding(s); score " + str(view["score"])

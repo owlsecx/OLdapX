@@ -38,6 +38,9 @@ def render_targets(rep: Dict[str, Any]) -> None:
 def render_grade(rep: Dict[str, Any]) -> None:
     section("Directory Security Score")
     g = rep["grade"]
+    if not rep["targets"]:
+        print("  │ " + color("no grade: nothing was audited", C.ORANGE))
+        return
     print("  │ Score : " + score_bar(rep["score"]) + " " + color(str(rep["score"]) + "/100", C.BOLD))
     print("  │ Grade : " + color(" " + g + " ", _GRADE_COLOR.get(g, C.WHITE)))
     print("  │ " + "  ".join(color(s.upper() + " " + str(rep["counts"].get(s, 0)), _SEV_COLOR[s])
@@ -86,6 +89,13 @@ def render_report(rep: Dict[str, Any], verbose: bool = True) -> None:
         for e in rep["errors"][:30]:
             print("  │ " + color(e, C.ORANGE))
     render_findings(rep, verbose)
+    if rep.get("accepted"):
+        section("Accepted, not counted  (" + str(len(rep["accepted"])) + ")")
+        for f in rep["accepted"]:
+            print("  │ " + sev_label(f["severity"]) + " " + f["rule"] + "  " + short(_loc(f), 60) + " — "
+                  + color(short(f["reason"], 60) + (" (until " + f["expires"] + ")" if f["expires"] else ""), C.DIM))
+    for n in rep.get("notes") or []:
+        info(n)
     render_grade(rep)
     top = top_actions(rep, 5)
     if top:

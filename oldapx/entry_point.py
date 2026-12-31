@@ -5,6 +5,7 @@ import traceback
 
 from .cli_non_interactive_mode import cli_main
 from .colour_design_system import C, color
+from .interrupt import single_interrupt
 from .main_menu import main_menu
 
 # ═══════════════════════════════════════════════════════════════
@@ -13,6 +14,7 @@ from .main_menu import main_menu
 
 
 def main() -> None:
+    single_interrupt()
     if len(sys.argv) > 1:
         try:
             sys.exit(cli_main())

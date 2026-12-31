@@ -35,9 +35,16 @@ _ADMIN_DN_RE = re.compile(r"^\s*(cn|uid)\s*=\s*(admin|administrator|manager|root
 def analyze_client(conf: Dict[str, Any], root: Optional[Path] = None) -> List[Dict[str, Any]]:
     out: List[Dict[str, Any]] = []
     fl = conf["flavor"]
+    sections = list(dict.fromkeys(i["section"] for i in conf["items"]))
+    if fl == "sssd" and len(sections) > 1:      # each [domain/…] stands on its own
+        for name in sections:
+            out.extend(analyze_client(dict(conf, items=[i for i in conf["items"] if i["section"] == name]), root))
+        return out
     keys = _CLIENT_KEYS.get(fl, _CLIENT_KEYS["openldap"])
     f = conf["file"]
     ctx = "client " + fl + " (" + Path(f).name + ")"
+    if fl == "sssd" and sections and sections[0]:
+        ctx += " [" + sections[0] + "]"
     starttls = False
     for it in cget(conf, *keys["starttls"]):
         v = it["value"].strip().lower()
